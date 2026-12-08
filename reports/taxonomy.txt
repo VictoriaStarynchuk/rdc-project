@@ -1,0 +1,62 @@
+ТАКСОНОМІЯ ДЕФЕКТІВ — ЗВЕДЕННЯ
+==============================================================================
+
+FINE (5): LC, TC, AC, PH, RP
+  LC   Поздовжня тріщина                      geom=linear LTPP type 4   -> LINEAR
+  TC   Поперечна тріщина                      geom=linear LTPP type 6   -> LINEAR
+  AC   Сітка тріщин (алігаторна / блочна)     geom=area   LTPP type 1   -> NETWORK
+  PH   Вибоїна                                geom=area   LTPP type 8   -> HOLE
+  RP   Латка / ремонт                         geom=area   LTPP type 7   -> —
+
+COARSE (3): LINEAR, NETWORK, HOLE
+
+ДЖЕРЕЛА ДАНИХ
+------------------------------------------------------------------------------
+[pretrain_coarse] HighRPD (high-altitude drone road pavement distress)
+    зобр.   11 696  формат yolo       домен aerial_nadir    рівень coarse
+    ліцензія: UNVERIFIED (Data in Brief — очікувано CC BY 4.0; ПЕРЕВІРИТИ)
+    класи -> HOLE, LINEAR, NETWORK
+
+[pretrain_fine] RDD2022 — наземні підмножини (Japan/India/Czech/Norway/US/MotorBike)
+    зобр.   45 019  формат voc        домен dashcam         рівень fine
+    ліцензія: CC BY-SA 4.0
+    класи -> AC, LC, PH, TC
+    відкинуто: D43, D44, D50
+
+[train_fine] UAV-PDD2023
+    зобр.    2 440  формат voc        домен aerial_nadir    рівень fine
+    ліцензія: CC BY 4.0
+    класи -> AC, LC, PH, RP, TC
+
+[train_fine] Road Damage Dataset (JURIS DRONE, Roboflow Universe)
+    зобр.    4 915  формат yolo       домен aerial_unknown  рівень fine
+    ліцензія: CC BY 4.0
+    класи -> AC, LC, PH, TC
+    відкинуто: Ravelling, Rutting, Striping
+    !! ПОТРІБЕН АУДИТ РОЗМІТКИ
+
+[holdout_shift] RDD2022 — China_Drone (DJI M600 Pro)
+    зобр.    2 401  формат voc        домен aerial_nadir    рівень fine
+    ліцензія: CC BY-SA 4.0
+    класи -> AC, LC, PH, TC
+    відкинуто: D43, D44, D50
+
+[eval_only] Road Damage Classification (Drone) — syadil
+    зобр.      100  формат yolo       домен aerial_nadir    рівень fine
+    ліцензія: CC BY 4.0
+    класи -> AC, LC, PH, TC
+
+[scene_triage] LADI v2 — Low Altitude Disaster Imagery
+    зобр.    9 963  формат multilabel домен aerial_nadir    рівень scene
+    ліцензія: MIT
+    класи -> SCENE_ROAD, SCENE_ROAD_DAMAGE
+
+[excluded] Drone_Data — droan
+    зобр.    1 083  формат yolo       домен aerial_unknown  рівень fine
+    ліцензія: CC BY 4.0
+    класи -> —
+    відкинуто: d1, d2, d3
+    !! ПОТРІБЕН АУДИТ РОЗМІТКИ
+
+ПОПЕРЕДЖЕННЯ (потрібне рішення):
+  - juris_drone: audit_required=True, а role='train_fine'. Проведи аудит розмітки (scripts/audit_dataset.py) або встанови role='excluded'.

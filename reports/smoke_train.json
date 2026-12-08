@@ -1,0 +1,20 @@
+{
+  "device": "cpu",
+  "seconds": 456.6,
+  "init": "yolo26n.pt",
+  "epochs": 22,
+  "imgsz": 320,
+  "classes": [
+    "LC",
+    "TC",
+    "AC",
+    "PH",
+    "RP"
+  ],
+  "class_space_ok": true,
+  "stage_a": "/home/claude/rdc-project/runs/smoke/smoke_stageA_coarse",
+  "stage_a_weights": "/home/claude/rdc-project/runs/smoke/smoke_stageA_coarse/weights/best.pt",
+  "stage_b": "/home/claude/rdc-project/runs/smoke/smoke_stageB_fine",
+  "stage_b_weights": "/home/claude/rdc-project/runs/smoke/smoke_stageB_fine/weights/best.pt",
+  "fine_weights": "/home/claude/rdc-project/runs/smoke/smoke_stageB_fine/weights/best.pt"
+}

@@ -1,0 +1,38 @@
+services:
+  db:
+    image: postgis/postgis:16-3.4
+    platform: linux/amd64
+    environment:
+      POSTGRES_USER: rdc
+      POSTGRES_PASSWORD: rdc
+      POSTGRES_DB: rdc
+    ports: ["5433:5432"]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./db/schema.sql:/docker-entrypoint-initdb.d/10-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U rdc -d rdc"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  api:
+    build:
+      context: .
+      dockerfile: api/Dockerfile
+    environment:
+      RDC_DSN: postgresql://rdc:rdc@db:5432/rdc
+      RDC_DATASET: data/processed/fine5
+      RDC_SPLIT: test
+      RDC_N_SEGMENTS: "50"
+      RDC_SEED: "42"
+      RDC_GSD_SOURCE: uavpdd2023
+      RDC_DEFECTS_JSON: ${RDC_DEFECTS_JSON:-data/export/defects_test_model.json}
+      RDC_NETWORK_GEOJSON: data/geo/network_stryiska.geojson
+      RDC_NETWORK_PROTOCOL: data/geo/network_protocol.json
+    ports: ["8000:8000"]
+    depends_on:
+      db: {condition: service_healthy}
+
+volumes:
+  pgdata:

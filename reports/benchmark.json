@@ -1,0 +1,34 @@
+{
+  "hardware": {
+    "platform": "macOS-26.6.2-arm64-arm-64bit-Mach-O",
+    "machine": "arm64",
+    "python": "3.14.7",
+    "torch": "2.14.0",
+    "cuda": "False",
+    "mps": "True",
+    "chip": "Apple M4 Pro",
+    "cores": "12",
+    "ram_gb": "24"
+  },
+  "results": [
+    {
+      "device": "mps",
+      "imgsz": 640,
+      "batch": 16,
+      "model": "yolo26n.pt",
+      "n_images": 20724,
+      "epochs_run": 3,
+      "total_s": 2106.106591939926,
+      "sec_per_epoch": 610.7325184345245,
+      "sec_per_image": 0.029469818492304792,
+      "workers": 8,
+      "epoch_times": [
+        630.5924949645996,
+        614.1867189407349,
+        607.2783179283142
+      ],
+      "ok": true,
+      "error": ""
+    }
+  ]
+}

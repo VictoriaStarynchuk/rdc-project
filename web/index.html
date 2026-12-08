@@ -1,0 +1,535 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Критичність пошкоджень дорожньої інфраструктури</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/4.7.1/maplibre-gl.min.css">
+<style>
+  :root {
+    --bg: #12151a; --panel: #1a1f27; --line: #2a323d; --ink: #e8edf4;
+    --muted: #94a3b8; --accent: #7dd3fc;
+    --c1: #dc2626; --c2: #ea580c; --c3: #ca8a04; --c4: #65a30d; --c5: #16a34a;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.5 -apple-system, "Segoe UI", system-ui, sans-serif;
+         background: var(--bg); color: var(--ink); height: 100vh; overflow: hidden; }
+  #app { display: grid; grid-template-columns: 1fr 420px; height: 100vh; }
+  #map { width: 100%; height: 100%; background: #0b0e12; }
+  aside { background: var(--panel); border-left: 1px solid var(--line);
+          overflow-y: auto; padding: 16px; }
+  h1 { font-size: 15px; margin: 0 0 4px; letter-spacing: .2px; }
+  h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .8px;
+       color: var(--muted); margin: 20px 0 8px; font-weight: 600; }
+  .sub { color: var(--muted); font-size: 12px; margin-bottom: 12px; }
+  .warn { background: #422006; border: 1px solid #854d0e; color: #fde68a;
+          padding: 8px 10px; border-radius: 6px; font-size: 12px; margin: 8px 0; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { text-align: left; color: var(--muted); font-weight: 600; font-size: 11px;
+       text-transform: uppercase; letter-spacing: .5px; padding: 4px 6px;
+       border-bottom: 1px solid var(--line); }
+  td { padding: 5px 6px; border-bottom: 1px solid #222932; }
+  tr.row { cursor: pointer; }
+  tr.row:hover { background: #222a35; }
+  tr.row.sel { background: #1e3a5f; }
+  tr.cut td { border-bottom: 2px dashed var(--accent); }
+  .rk { display: inline-block; width: 22px; height: 22px; line-height: 22px;
+        text-align: center; border-radius: 4px; font-weight: 700; font-size: 11px;
+        color: #0b0e12; }
+  .bar { height: 5px; border-radius: 3px; background: #2a323d; overflow: hidden; }
+  .bar > i { display: block; height: 100%; background: var(--accent); }
+  .wrow { display: grid; grid-template-columns: 1fr 44px; gap: 8px;
+          align-items: center; margin-bottom: 6px; }
+  .wrow label { font-size: 12px; }
+  .wrow .val { font-variant-numeric: tabular-nums; color: var(--accent);
+               font-size: 12px; text-align: right; }
+  input[type=range] { width: 100%; accent-color: var(--accent); }
+  .seg { display: flex; gap: 6px; margin: 8px 0; flex-wrap: wrap; }
+  button { background: #253040; color: var(--ink); border: 1px solid var(--line);
+           padding: 5px 10px; border-radius: 6px; cursor: pointer; font-size: 12px; }
+  button:hover { background: #2f3d50; }
+  button.on { background: var(--accent); color: #0b0e12; border-color: var(--accent); }
+  .kv { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px;
+        font-size: 12.5px; }
+  .kv dt { color: var(--muted); }
+  .kv dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+  .pill { display: inline-block; padding: 1px 7px; border-radius: 10px;
+          font-size: 11px; font-weight: 600; }
+  .poor { background: #7f1d1d; color: #fecaca; }
+  .fair { background: #713f12; color: #fde68a; }
+  .good { background: #14532d; color: #bbf7d0; }
+  .def { border-bottom: 1px solid #222932; padding: 7px 0; font-size: 12.5px; }
+  .def .top { display: flex; justify-content: space-between; gap: 8px; }
+  .def .rule { color: var(--muted); font-size: 11px; margin-top: 2px; }
+  .iv { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .unver { color: #fbbf24; }
+  .hist { display: flex; gap: 1px; align-items: flex-end; height: 40px;
+          margin-top: 6px; }
+  .hist > i { flex: 1; background: var(--accent); min-height: 1px; border-radius: 1px; }
+  .muted { color: var(--muted); }
+  .err { color: #fca5a5; }
+  code { background: #0f1319; padding: 1px 4px; border-radius: 3px; font-size: 11.5px; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="map"></div>
+  <aside>
+    <h1>Критичність пошкоджень дорожньої інфраструктури</h1>
+    <div class="sub" id="src">завантаження…</div>
+    <div id="synthwarn"></div>
+    <div id="road" class="sub"></div>
+    <div id="network" class="sub"></div>
+
+    <h2>Ваги критеріїв</h2>
+    <div class="seg" id="routes"></div>
+    <div id="weights"></div>
+    <div class="wrow" style="margin-top:10px">
+      <label for="v">Компенсаторність <code>v</code></label>
+      <span class="val" id="vval">0.50</span>
+    </div>
+    <input type="range" id="v" min="0" max="1" step="0.05" value="0.5">
+    <div class="sub" id="vhint" style="margin-top:4px"></div>
+
+    <h2>Рейтинг ділянок</h2>
+    <div class="sub" id="cut"></div>
+    <table>
+      <thead><tr><th>Ранг</th><th>Ділянка</th><th>P(≤5)</th><th>Деф.</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+
+    <div id="card"></div>
+  </aside>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/4.7.1/maplibre-gl.js"></script>
+<script>
+const API = location.origin;
+let CRIT = [], WEIGHTS = [], CRITERIA = [], META = [], SEL = null, CUT = null;
+let ROUTES = {}, ROUTE = null, V = 0.5, TIMER = null, FITTED = false;
+
+const rankColor = r =>
+  r <= 3 ? 'var(--c1)' : r <= 6 ? 'var(--c2)' : r <= 12 ? 'var(--c3)'
+  : r <= 25 ? 'var(--c4)' : 'var(--c5)';
+
+const map = new maplibregl.Map({
+  container: 'map',
+  style: {
+    version: 8,
+    sources: {
+      osm: {
+        type: 'raster',
+        tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
+        tileSize: 256,
+        attribution: '© OpenStreetMap'
+      }
+    },
+    layers: [
+      { id: 'bg', type: 'background', paint: { 'background-color': '#0b0e12' } },
+      { id: 'osm', type: 'raster', source: 'osm',
+        paint: { 'raster-opacity': 0.45, 'raster-saturation': -0.7 } }
+    ]
+  },
+  center: [31.2, 48.4], zoom: 5.3
+});
+
+map.on('load', async () => {
+  map.addSource('segs', { type: 'geojson', data: emptyFC() });
+  map.addLayer({
+    id: 'segs-line', type: 'line', source: 'segs',
+    layout: { 'line-cap': 'round' },
+    paint: {
+      'line-width': ['interpolate', ['linear'], ['zoom'], 5, 3, 12, 10],
+      'line-color': ['step', ['get', 'rank'],
+        '#dc2626', 4, '#ea580c', 7, '#ca8a04', 13, '#65a30d', 26, '#16a34a'],
+      'line-opacity': 0.9
+    }
+  });
+  map.addLayer({
+    id: 'segs-hit', type: 'line', source: 'segs',
+    paint: { 'line-width': 22, 'line-opacity': 0 }
+  });
+  // Маршрути — ПІД шаром ділянок, щоб кольорове кодування критичності
+  // лишалося читабельним поверх них.
+  map.addSource('detour', { type: 'geojson', data: emptyFC() });
+  map.addLayer({
+    id: 'detour-base', type: 'line', source: 'detour',
+    filter: ['==', ['get', 'kind'], 'baseline'],
+    layout: { 'line-cap': 'round' },
+    paint: { 'line-width': 5, 'line-color': '#94a3b8', 'line-opacity': 0.85,
+             'line-dasharray': [2, 2] }
+  }, 'segs-line');
+  map.addLayer({
+    id: 'detour-avoid', type: 'line', source: 'detour',
+    filter: ['==', ['get', 'kind'], 'avoiding'],
+    layout: { 'line-cap': 'round' },
+    paint: { 'line-width': 6, 'line-color': '#2563eb', 'line-opacity': 0.9 }
+  }, 'segs-line');
+  map.on('click', 'segs-hit', e => select(e.features[0].properties.segment_id));
+  map.on('mouseenter', 'segs-hit', () => map.getCanvas().style.cursor = 'pointer');
+  map.on('mouseleave', 'segs-hit', () => map.getCanvas().style.cursor = '');
+  await boot();
+});
+
+const emptyFC = () => ({ type: 'FeatureCollection', features: [] });
+
+async function boot() {
+  const h = await fetch(`${API}/api/health`).then(r => r.json());
+  const m = await fetch(`${API}/api/meta/criteria`).then(r => r.json());
+  META = m.criteria;
+  const w = await fetch(`${API}/api/weights/routes`).then(r => r.json());
+  ROUTES = w.routes; CRITERIA = w.criteria;
+  ROUTE = Object.keys(ROUTES).find(k => k.startsWith('BWM')) || 'entropy';
+  WEIGHTS = ROUTES[ROUTE].slice();
+  drawRoutes(); drawWeights(); bindV();
+  await refresh();
+
+  // Стан будується лінькувато, при першому запиті, що його потребує.
+  // Перший /api/health у boot() трапляється ДО цього, тому source і gsd
+  // у ньому ще порожні. Беремо свіжу відповідь після refresh(), інакше
+  // блок джерела назавжди лишається з прочерками.
+  const h2 = await fetch(`${API}/api/health`).then(r => r.json());
+  document.getElementById('src').innerHTML =
+    `Джерело дефектів: <b>${h2.source || h.source || '—'}</b>` +
+    `<br>GSD: ${h2.gsd || h.gsd || '—'}` +
+    `<br><span class="sub">дефектів ${h2.n_defects ?? '—'}, ` +
+    `ділянок ${h2.n_segments ?? '—'}</span>`;
+
+  try {
+    const pv = await fetch(`${API}/api/meta/provenance`).then(r => r.json());
+    if (pv.fallback) {
+      document.getElementById('road').innerHTML =
+        `<div class="warn">Демонстрація працює на <b>сценарному наборі</b>:
+         ${pv.fallback_reason || 'геометрію дороги не завантажено'}</div>`;
+    } else if (pv.road) {
+      const p = pv.provenance || {};
+      // Бекенд позначає обчислене за графом як osm_graph (і mixed, якщо
+      // граф покрив не всі ділянки). Без цих двох випадків підпис падав
+      // у 'сценарій', тобто панель показувала значущість і об'їзд
+      // згенерованими саме тоді, коли вони вже обчислені.
+      const cls = v => v === 'osm' || v === 'osm_graph' ? 'good'
+                     : v === 'derived' || v === 'mixed' ? 'fair' : 'poor';
+      const lbl = v => v === 'osm' ? 'OSM'
+                     : v === 'osm_graph' ? 'граф OSM'
+                     : v === 'mixed' ? 'граф OSM (частково)'
+                     : v === 'derived' ? 'норматив' : 'сценарій';
+      const uniq = [...new Set(Object.values(p))];
+      document.getElementById('road').innerHTML =
+        `<b>${pv.road}${pv.city ? ', ' + pv.city : ''}</b> — вісь
+         ${(pv.axis_length_m / 1000).toFixed(2)} км, ділянок ${CRIT.length}
+         <div class="sub" style="margin-top:4px">Джерело геометрії:
+           ${pv.source || '—'}</div>
+         <div style="margin-top:6px">${uniq.map(v =>
+            `<span class="pill ${cls(v)}">${lbl(v)}: ${
+              Object.keys(p).filter(k => p[k] === v).join(', ')}</span>`
+          ).join(' ')}</div>
+         ${pv.trim && pv.trim.trimmed ? `<details class="sub" style="margin-top:6px">
+            <summary style="cursor:pointer">вісь обрізано на
+              ${(pv.trim.discarded_m/1000).toFixed(2)} км</summary>
+            <div style="margin-top:4px">${pv.trim.reason}</div></details>` : ''}
+         ${pv.scale && pv.scale.n_after != null && pv.scale.n_after !== pv.scale.n_before
+            ? `<div class="sub">Дефектів масштабовано до площі коридору:
+               ${pv.scale.n_before} → ${pv.scale.n_after}
+               (обстежено ${(pv.scale.surveyed_m2/1000).toFixed(1)} тис. м²,
+               коридор ${(pv.scale.corridor_m2/1000).toFixed(1)} тис. м²)</div>`
+            : ''}`;
+    }
+    // Походження даних і мережеві ознаки. Підпис про перенесення
+    // обов'язковий: дефекти виміряно на знімках одного набору, а
+    // показано на вулиці іншої країни, і подання мусить це називати.
+    try {
+      const pv2 = await fetch(`${API}/api/meta/provenance`).then(r => r.json());
+      const net = pv2.network || {};
+      // Підпис про перенесення мусить лишатися ВИДИМИМ — у ньому вся
+      // чесність демонстрації. Але повний текст на п'ять рядків
+      // відсував реєстр і картку за межі екрана, тож видимим лишається
+      // одне речення, решта розгортається.
+      const note = pv2.transfer_note
+        ? `<div class="warn" style="margin-top:8px">
+             Демонстраційний коридор: дефекти виміряно на знімках
+             UAV-PDD2023 і <b>перенесено</b> на вулицю категорії II за ДБН.
+             <details style="margin-top:4px"><summary style="cursor:pointer">
+               докладно</summary>
+               <div style="margin-top:4px">${pv2.transfer_note}</div>
+             </details>
+           </div>`
+        : '';
+      const netHtml = net.available
+        ? `<div style="margin-top:8px">
+             <button id="detourBtn">Маршрут в обхід пошкоджень</button>
+             <div class="sub" id="detourInfo" style="margin-top:6px"></div>
+             <details style="margin-top:6px">
+               <summary style="cursor:pointer"><b>Граф вуличної мережі</b>
+                 — ${net.network_length_km} км, значущість
+                 ${net.n_betweenness}/${net.n_segments}</summary>
+               <div class="sub" style="margin-top:4px">${net.source || 'OSM'} —
+                 ${net.n_nodes} вершин, ${net.n_edges} ребер</div>
+               <div class="sub">Значущість: центральність за посередництвом
+                 (Брандес, ${net.k_pivots} опорних вершин, зерно
+                 ${net.seed})</div>
+               <div class="sub">Штраф за об'їзд обчислено для
+                 ${net.n_detour}/${net.n_segments}; без альтернативи
+                 в межах району — <b>${net.n_no_alternative}</b></div>
+               <div class="sub" style="margin-top:4px;opacity:.75">
+                 ${net.bbox_caveat || ''}</div>
+             </details>
+           </div>`
+        : `<div class="warn" style="margin-top:8px">Граф мережі недоступний:
+             ${(net.reason || 'протокол не знайдено')}. Значущість і наявність
+             об'їзду лишаються сценарними.</div>`;
+      document.getElementById('network').innerHTML = note + netHtml;
+      const btn = document.getElementById('detourBtn');
+      if (btn) btn.onclick = loadDetour;
+    } catch (e) { /* мережі немає — блок просто не показується */ }
+  } catch (e) { /* сценарний набір — блоку про дорогу немає */ }
+  if (((h2.source || h.source) || '').includes('МОДЕЛЬ НЕ ВИКОРИСТАНА')) {
+    document.getElementById('synthwarn').innerHTML =
+      `<div class="warn">Показані числа отримані з <b>розмітки</b>, а не з
+       детекцій моделі. Це демонстрація конвеєра L1→L4, а не результат
+       роботи детектора.</div>`;
+  }
+}
+
+let DETOUR_ON = false;
+
+async function loadDetour() {
+  const info = document.getElementById('detourInfo');
+  const btn = document.getElementById('detourBtn');
+  if (DETOUR_ON) {                       // друге натискання — прибрати
+    map.getSource('detour').setData(emptyFC());
+    info.innerHTML = ''; DETOUR_ON = false;
+    btn.textContent = 'Показати маршрут в обхід пошкоджень';
+    return;
+  }
+  info.textContent = 'обчислення…';
+  try {
+    const d = await fetch(`${API}/api/network/detour`).then(r => {
+      if (!r.ok) return r.json().then(e => { throw new Error(e.detail || r.status); });
+      return r.json();
+    });
+    map.getSource('detour').setData({
+      type: 'FeatureCollection',
+      features: [
+        { type: 'Feature', properties: { kind: 'baseline' },
+          geometry: { type: 'LineString', coordinates: d.baseline.geom } },
+        { type: 'Feature', properties: { kind: 'avoiding' },
+          geometry: { type: 'LineString', coordinates: d.avoiding.geom } }
+      ]
+    });
+    const c = d.conditions || {};
+    info.innerHTML = d.identical
+      ? `<b>Об'їхати нічим.</b> Дешевшого маршруту в межах району немає —
+         обидва маршрути збігаються (${(d.baseline.length_m/1000).toFixed(2)} км).
+         Це теж відповідь системи, а не відмова.`
+      : `Прямий <b>${(d.baseline.length_m/1000).toFixed(2)} км</b> ·
+         в обхід <b>${(d.avoiding.length_m/1000).toFixed(2)} км</b> ·
+         додатково <b>${(d.extra_m/1000).toFixed(2)} км</b> (${d.extra_pct}%)
+         <br>Штраф накладено на ${d.n_penalised_edges} ребер;
+         ділянок poor: ${c.poor || 0}, fair: ${c.fair || 0}, good: ${c.good || 0}
+         <br><span style="opacity:.75">Сірий пунктир — найкоротший за
+         відстанню, синій — з урахуванням стану покриття.</span>`;
+    DETOUR_ON = true;
+    btn.textContent = 'Прибрати маршрут';
+  } catch (e) {
+    info.innerHTML = `<span style="color:#dc2626">Маршрут не обчислено:
+      ${e.message}</span>`;
+  }
+}
+
+function drawRoutes() {
+  const box = document.getElementById('routes');
+  box.innerHTML = '';
+  for (const k of Object.keys(ROUTES)) {
+    const b = document.createElement('button');
+    b.textContent = k;
+    b.className = (k === ROUTE ? 'on' : '');
+    b.onclick = () => {
+      ROUTE = k; WEIGHTS = ROUTES[k].slice();
+      drawRoutes(); drawWeights(); refresh();
+    };
+    box.appendChild(b);
+  }
+}
+
+function drawWeights() {
+  const box = document.getElementById('weights');
+  box.innerHTML = '';
+  CRITERIA.forEach((key, i) => {
+    const meta = META.find(c => c.key === key) || { name_ua: key, source: '' };
+    const row = document.createElement('div');
+    row.innerHTML =
+      `<div class="wrow"><label title="${meta.source}">${meta.name_ua}</label>
+       <span class="val" id="wv${i}">${WEIGHTS[i].toFixed(3)}</span></div>
+       <input type="range" min="0" max="1" step="0.01" value="${WEIGHTS[i]}"
+              data-i="${i}">`;
+    const inp = row.querySelector('input');
+    inp.oninput = e => {
+      WEIGHTS[i] = parseFloat(e.target.value);
+      const s = WEIGHTS.reduce((a, b) => a + b, 0) || 1;
+      CRITERIA.forEach((_, j) =>
+        document.getElementById('wv' + j).textContent = (WEIGHTS[j] / s).toFixed(3));
+      ROUTE = null; drawRoutes(); debounce();
+    };
+    box.appendChild(row);
+  });
+}
+
+function bindV() {
+  const s = document.getElementById('v');
+  s.oninput = e => {
+    V = parseFloat(e.target.value);
+    document.getElementById('vval').textContent = V.toFixed(2);
+    document.getElementById('vhint').textContent =
+      V >= 0.85 ? 'Повна компенсація: сильні критерії перекривають провал в одному.'
+      : V <= 0.15 ? 'Некомпенсаторно: провал в одному критерії не перекривається.'
+      : 'Проміжний режим: часткова компенсація між критеріями.';
+    debounce();
+  };
+  s.oninput({ target: s });
+}
+
+function debounce() {
+  clearTimeout(TIMER);
+  TIMER = setTimeout(refresh, 220);
+}
+
+async function refresh() {
+  const s = WEIGHTS.reduce((a, b) => a + b, 0) || 1;
+  const body = {
+    weights: WEIGHTS.map(x => x / s), v: V,
+    n_draws: 3000, top_k: 5, weight_mode: 'dirichlet'
+  };
+  let d;
+  try {
+    d = await fetch(`${API}/api/rank`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    }).then(r => r.json());
+  } catch (e) {
+    document.getElementById('cut').innerHTML =
+      `<span class="err">API недоступний: ${e}</span>`;
+    return;
+  }
+  CRIT = d.segments; CUT = d.cutpoint_rank;
+  drawTable(); drawMap();
+
+  const st = d.stability || {};
+  const stCls = st.tau == null ? 'muted'
+              : st.tau >= 0.9 ? 'good' : st.tau >= 0.7 ? 'fair' : 'poor';
+  document.getElementById('cut').innerHTML = (CUT
+    ? `Точка відсікання — позиція <b>${CUT}</b>: найбільший обрив у
+       P(ранг ≤ 5), відсортованих за спаданням.`
+    : `<span class="muted">Чіткого розриву в P(ранг ≤ 5) немає — рейтинг не
+       дає природної межі бюджету, і довільну відсічку не можна подавати як
+       обґрунтовану.</span>`)
+    + `<div style="margin-top:6px">
+         <span class="pill ${stCls}">τ = ${st.tau ?? '—'}</span>
+         <span style="margin-left:6px">${st.verdict || ''}</span></div>`;
+  if (SEL) select(SEL, true);
+}
+
+function drawTable() {
+  const tb = document.getElementById('rows');
+  tb.innerHTML = '';
+  CRIT.slice(0, 40).forEach(r => {
+    const tr = document.createElement('tr');
+    tr.className = 'row' + (r.segment_id === SEL ? ' sel' : '')
+                 + (CUT && r.rank === CUT ? ' cut' : '');
+    tr.title = `середній ранг ${r.mean_rank.toFixed(1)} · `
+             + `P(перша) ${r.confidence.toFixed(3)} · ${r.screen_class}`;
+    tr.innerHTML =
+      `<td><span class="rk" style="background:${rankColor(r.rank)}">${r.rank}</span></td>
+       <td>${r.label}<div class="bar"><i style="width:${(r.p_top_k*100).toFixed(0)}%"></i></div></td>
+       <td style="font-variant-numeric:tabular-nums">${r.p_top_k.toFixed(3)}</td>
+       <td style="font-variant-numeric:tabular-nums">${r.defectiveness_pct.toFixed(2)}%</td>`;
+    tr.onclick = () => select(r.segment_id);
+    tb.appendChild(tr);
+  });
+}
+
+function drawMap() {
+  const src = map.getSource('segs');
+  if (!src) return;
+  const feats = [];
+  const bounds = new maplibregl.LngLatBounds();
+  for (const r of CRIT) {
+    // Реальна вісь ділянки з OSM. Запасний двоточковий відрізок лишається
+    // лише для сценарного набору, де геометрії немає взагалі.
+    let coords = null;
+    if (r.geom && r.geom.length >= 2) coords = r.geom;
+    else if (r.lat != null && r.lon != null)
+      coords = [[r.lon, r.lat], [r.lon + 0.0045, r.lat + 0.0012]];
+    if (!coords) continue;
+    coords.forEach(c => bounds.extend(c));
+    feats.push({
+      type: 'Feature',
+      geometry: { type: 'LineString', coordinates: coords },
+      properties: { segment_id: r.segment_id, rank: r.rank, label: r.label }
+    });
+  }
+  src.setData({ type: 'FeatureCollection', features: feats });
+  if (!FITTED && feats.length) {
+    map.fitBounds(bounds, { padding: 60, duration: 0 });
+    FITTED = true;
+  }
+}
+
+async function select(id, keepView) {
+  SEL = id;
+  drawTable();
+  const d = await fetch(`${API}/api/segments/${id}?top_k=5`).then(r => r.json());
+  const s = d.segment, c = d.condition, rk = d.ranking;
+  if (!keepView && s.lon != null) map.flyTo({ center: [s.lon, s.lat], zoom: 11 });
+
+  const dist = rk.rank_distribution || [];
+  const mx = Math.max(...dist, 1e-9);
+
+  document.getElementById('card').innerHTML = `
+    <h2>${s.label}</h2>
+    <dl class="kv">
+      <dt>Категорія (ДБН В.2.3-4)</dt><dd>${s.category}</dd>
+      <dt>Сезон</dt><dd>${s.season}</dd>
+      <dt>Площа покриття</dt><dd>${c.pavement_area_m2.toFixed(0)} м²</dd>
+      <dt>Ранг / середній</dt><dd><b>${rk.rank}</b> / ${rk.mean_rank.toFixed(1)}</dd>
+      <dt>P(ранг ≤ 5)</dt><dd><b>${rk.p_top_k.toFixed(3)}</b></dd>
+      <dt>Дефектність</dt><dd>${c.defectiveness_pct.toFixed(2)}%
+        <span class="iv">[${c.defectiveness_lo.toFixed(2)}; ${c.defectiveness_hi.toFixed(2)}]</span></dd>
+      <dt>Питома пошкодженість</dt><dd>${c.damage_per_1000_m2.toFixed(2)} м²/1000 м²</dd>
+      <dt>Щільність дефектів</dt><dd>${c.defects_per_100m2.toFixed(2)} /100 м²</dd>
+      <dt>Некомпенсаторний скринінг</dt>
+        <dd><span class="pill ${c.screen_class}">${c.screen_class}</span></dd>
+      <dt>Тип ремонту</dt><dd>${c.repair_type}</dd>
+      <dt>Нормативний строк</dt><dd>${c.deadline_days.toFixed(0)} дн
+        (терміновість ${c.urgency.toFixed(3)})</dd>
+    </dl>
+
+    <h2>Розподіл рангів</h2>
+    <div class="hist">${dist.slice(0, 40).map(p =>
+      `<i style="height:${Math.max(1, 100 * p / mx)}%" title="${p.toFixed(3)}"></i>`
+    ).join('')}</div>
+    <div class="sub">Ранг не є одним числом: стовпчики — ймовірності кожного
+      рангу при розіграші ваг і похибки вимірювання.</div>
+
+    <h2>Нормативна база ділянки</h2>
+    ${c.rules.map(r => `<div class="def rule ${r.includes('НЕПЕРЕВІРЕНО') ? 'unver' : ''}">${r}</div>`).join('')}
+
+    <h2>Дефекти (${d.defects.length})</h2>
+    ${d.defects.slice(0, 40).map(x => `
+      <div class="def">
+        <div class="top">
+          <span><b>${x.class}</b> ${x.class_ua}</span>
+          <span>${x.area_m2.toFixed(3)} м²
+            <span class="iv">[${x.area_lo.toFixed(3)}; ${x.area_hi.toFixed(3)}]</span></span>
+        </div>
+        <div class="top" style="color:var(--muted);font-size:11.5px">
+          <span>p(понад межу) ${x.p_exceeds.toFixed(2)} · severity ${x.severity}
+                · v(x) ${x.value.toFixed(2)}</span>
+          <span>GSD ${(x.gsd_m * 100).toFixed(2)} см/px</span>
+        </div>
+        <div class="rule ${x.rule.includes('НЕПЕРЕВІРЕНО') ? 'unver' : ''}">${x.rule}</div>
+      </div>`).join('')}
+  `;
+}
+</script>
+</body>
+</html>
